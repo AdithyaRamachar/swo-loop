@@ -47,20 +47,20 @@ export function callFor(o: {
   const stagnant = recent.length === STAGNATION_SESSIONS && recent.every((s) => s.load === last.load && s.reps === last.reps);
 
   if (recovering && rag !== "GREEN") {
-    return { tier: "skip", pct: 100, target: null, reason: `${hrs}, and readiness is ${mood}.` };
+    return { tier: "skip", pct: 100, target: null, reason: `${hrs}, and today's readiness is ${mood}.` };
   }
   if (recovering || rag === "AMBER" || rag === "RED") {
     const pct = rag === "RED" ? 25 : 15;
     const load = Math.round(last.load * (1 - pct / 100) * 2) / 2;
     return { tier: "reduce", pct, target: { load, reps: last.reps },
-      reason: recovering ? `${hrs}. Readiness is strong, so train it lighter.` : `Muscle has recovered but readiness is ${mood}.` };
+      reason: recovering ? `${hrs}. Readiness is strong, but this muscle may still benefit from a lighter load.` : `This muscle is fully recovered, but today's readiness is ${mood}. A lighter session here may be wise.` };
   }
   if (rag === "GREEN" && stagnant && !(acwr !== null && acwr > 1.3)) {
     return { tier: "push", pct: 0, target: { load: last.load, reps: last.reps + 1 },
-      reason: `Same load and reps for ${STAGNATION_SESSIONS} sessions and readiness is strong. Add one rep.` };
+      reason: `Fully recovered, readiness strong, and steady for ${STAGNATION_SESSIONS} sessions. Good time to push.` };
   }
   return { tier: "maintain", pct: 0, target: { ...last },
-    reason: rag === null ? "Muscle has recovered. Check in to get a sharper target." : "Muscle has recovered and progress is on track. Repeat last session." };
+    reason: rag === null ? "Muscle has recovered. Check in to get a sharper target." : "This muscle is recovered and readiness is solid today. Train at your usual level." };
 }
 
 export function e1rm(load: number, reps: number): number {
@@ -90,4 +90,12 @@ export function ignoredCall(set: SetT, tier: Tier, target: SetT | null): Flag | 
   if (tier === "reduce" && target && set.load > target.load)
     return { kind: "ignored", level: "AMBER", text: `Lifted ${set.load} kg against a reduced target of ${target.load} kg` };
   return null;
+}
+
+/** The heavier progression option, offered only if it doesn't itself trip the weight-jump flag. */
+export function weightOption(history: SetT[]): SetT | null {
+  const last = history[0];
+  if (!last) return null;
+  const set = { load: last.load + 2.5, reps: last.reps };
+  return jumpFlags(set, history).some((f) => f.kind === "weight") ? null : set;
 }

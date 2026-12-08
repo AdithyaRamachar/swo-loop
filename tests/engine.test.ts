@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { jumpFlags } from "../lib/engine";
+import { jumpFlags, weightOption } from "../lib/engine";
 import { engineCall, planFor, queueInfo, readinessOf, review, seed, submitSession, type Member } from "../lib/model";
 
 const get = (id: string) => seed().members.find((m) => m.id === id)!;
@@ -38,4 +38,12 @@ const jumped = submitSession({ ...get("rohan"), draft: { bench: [{ load: 80, rep
 assert.equal(jumped.plan[1].history[0].load, 60);
 const deload = submitSession({ ...get("ananya"), draft: { shrug: [{ load: 34, reps: 15 }] } }, 6, 40);
 assert.equal(deload.plan[0].history[0].load, 40);
+// heavier option only when it stays inside the weight-jump limit
+assert.deepEqual(weightOption(Array(4).fill({ load: 35, reps: 8 })), { load: 37.5, reps: 8 });
+assert.equal(weightOption(Array(4).fill({ load: 5, reps: 15 })), null);
+const pushed = submitSession({ ...get("rohan"), draft: { curl: [{ load: 37.5, reps: 8 }] } }, 7, 45);
+assert.equal(pushed.sessions[0].entries[0].choice, "Took the weight option");
+const swapped = submitSession({ ...get("ananya"), memberSwap: { rdl: "Glute Bridge" }, draft: { rdl: [{ load: 20, reps: 12 }] } }, 6, 30);
+assert.equal(swapped.sessions[0].entries[0].choice, "Swapped from Romanian Deadlift");
+assert.equal(swapped.plan[1].history[0].load, 45);
 console.log("All scenario tests passed");

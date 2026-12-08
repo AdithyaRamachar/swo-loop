@@ -1,4 +1,4 @@
-import { acwrOf, callFor, ignoredCall, jumpFlags, readiness, type Call, type CheckIn, type Flag, type SetT, type Tier } from "./engine";
+import { acwrOf, callFor, ignoredCall, jumpFlags, readiness, weightOption, type Call, type CheckIn, type Flag, type SetT, type Tier } from "./engine";
 
 export const COACH = "Coach Meera";
 export const SWAPS = ["Leg Press", "Cable Row", "Glute Bridge", "Incline Dumbbell Press", "Walking, 20 min"];
@@ -8,7 +8,7 @@ export interface Exercise { id: string; name: string; muscle: string; sets: numb
 export interface Override { sets: SetT[]; swap?: string; reason: string }
 export interface Entry {
   exId: string; name: string; tier: Tier; target: SetT | null; planned: SetT[]; logged: SetT[];
-  flags: Flag[]; pain?: string; byCoach: boolean;
+  flags: Flag[]; pain?: string; byCoach: boolean; choice?: string;
 }
 export interface Change { exId: string; name: string; before: string; after: string; reason: string }
 export interface Session {
@@ -21,7 +21,7 @@ export interface Member {
   checkIn: CheckIn | null; atl: number; ctl: number; sessionCount: number; missed: number;
   plan: Exercise[];
   draft: Record<string, SetT[]>; pain: Record<string, string>;
-  overrides: Record<string, Override>; coachNote?: string;
+  overrides: Record<string, Override>; coachNote?: string; memberSwap?: Record<string, string>;
   sessions: Session[];
 }
 export interface State { members: Member[] }
@@ -45,11 +45,11 @@ export function seed(): State {
       ring: { sleep: "5 h 55 m", hrv: 41, rhr: 63 }, protein: "72 g of 100 g", checkIn: { sleep: 4, energy: 4 },
       atl: 280, ctl: 260, sessionCount: 25,
       plan: [
-        ex("shrug", "Dumbbell Shrug", "traps", rep(40, 15), 96),
+        ex("shrug", "Barbell Shrug", "traps", rep(40, 15), 96),
         ex("rdl", "Romanian Deadlift", "hamstrings", rep(45, 10), 22),
       ],
       sessions: [{ id: "a1", label: "Sunday", score: 63, rag: "AMBER", rpe: 8, minutes: 48, status: "pending",
-        entries: [{ exId: "shrug", name: "Dumbbell Shrug", tier: "reduce", target: { load: 34, reps: 15 }, planned: rep(34, 15, 3),
+        entries: [{ exId: "shrug", name: "Barbell Shrug", tier: "reduce", target: { load: 34, reps: 15 }, planned: rep(34, 15, 3),
           logged: rep(40, 15, 3), byCoach: false, flags: [{ kind: "ignored", level: "AMBER", text: "Lifted 40 kg against a reduced target of 34 kg" }] }] }] },
     { ...base, id: "vikram", name: "Vikram", goal: "Strength", story: "Low readiness and load spike",
       ring: { sleep: "4 h 50 m", hrv: 29, rhr: 71 }, protein: "110 g of 140 g", checkIn: { sleep: 4, energy: 3 },
@@ -89,16 +89,28 @@ export function engineCall(m: Member, e: Exercise): Call {
 
 /** What the member is asked to do: the coach's override if there is one, else the engine's call. */
 export function planFor(m: Member, e: Exercise) {
-  const call = engineCall(m, e);
   const o = m.overrides[e.id];
+  const swapped = o ? undefined : m.memberSwap?.[e.id];
+  const call: Call = swapped
+    ? { tier: "start", pct: 0, target: null, reason: `Swapped in for ${e.name}. No history here, so start light.` }
+    : engineCall(m, e);
   const engineSets = call.target ? Array.from({ length: e.sets }, () => ({ ...call.target! })) : [];
-  return { call, override: o, name: o?.swap ?? e.name, sets: o ? o.sets : engineSets, engineSets,
+  return { call, override: o, swapped, name: o?.swap ?? swapped ?? e.name, sets: o ? o.sets : engineSets, engineSets,
     tier: (o ? (o.sets.length ? "maintain" : "skip") : call.tier) as Tier };
+}
+
+/** Which progression the member took on a Push day. */
+export function choiceMade(e: Exercise, logged: SetT[]): string {
+  const last = e.history[0];
+  const heavier = weightOption(e.history);
+  if (heavier && logged.some((s) => s.load === heavier.load && s.reps >= heavier.reps)) return "Took the weight option";
+  if (logged.some((s) => s.load === last.load && s.reps === last.reps + 1)) return "Took the rep option";
+  return "Took neither option";
 }
 
 export function flagsFor(m: Member, e: Exercise, set: SetT): Flag[] {
   const p = planFor(m, e);
-  const history = p.override?.swap ? [] : e.history;
+  const history = p.override?.swap || p.swapped ? [] : e.history;
   const target = p.override ? p.sets[0] ?? null : p.call.target;
   const tier = p.override ? (p.sets.length ? "reduce" : "skip") : p.call.tier;
   const ig = ignoredCall(set, tier as Tier, target);
@@ -124,7 +136,8 @@ export function submitSession(m: Member, rpe: number, minutes: number): Member {
     for (const f of flags) if (!byKind.has(f.kind) || f.level === "RED") byKind.set(f.kind, f);
     if (pain !== undefined) byKind.set("pain", { kind: "pain", level: "RED", text: "Pain reported" });
     return [{ exId: e.id, name: p.name, tier: p.tier, target: p.sets[0] ?? null, planned: p.sets, logged,
-      flags: [...byKind.values()], pain, byCoach: !!p.override }];
+      flags: [...byKind.values()], pain, byCoach: !!p.override,
+      choice: p.swapped ? `Swapped from ${e.name}` : !p.override && p.tier === "push" && logged.length ? choiceMade(e, logged) : undefined }];
   });
   const load = rpe * minutes;
   const plan = m.plan.map((e) => {
@@ -132,7 +145,7 @@ export function submitSession(m: Member, rpe: number, minutes: number): Member {
     const p = planFor(m, e);
     // Only normal sets move the baseline. Left out: swapped exercises, painful ones, lighter "Reduce" days
     // (so deloads don't compound) and sets flagged as a big jump (so a risky lift never becomes the target).
-    const usable = p.override?.swap || m.pain[e.id] !== undefined || (!p.override && p.call.tier === "reduce")
+    const usable = p.override?.swap || p.swapped || m.pain[e.id] !== undefined || (!p.override && p.call.tier === "reduce")
       ? [] : logged.filter((s) => !jumpFlags(s, e.history).length);
     if (!usable.length) return { ...e, hoursSince: logged.length ? 72 : e.hoursSince + 72 };
     const top = usable.reduce((a, b) => (b.load > a.load || (b.load === a.load && b.reps > a.reps) ? b : a));
@@ -140,7 +153,7 @@ export function submitSession(m: Member, rpe: number, minutes: number): Member {
   });
   const session: Session = { id: `${m.id}-${Date.now()}`, label: "Today", score: r?.score ?? null, rag: r?.rag ?? null,
     rpe, minutes, entries, status: "pending" };
-  return { ...m, plan, draft: {}, pain: {}, overrides: {}, coachNote: undefined, missed: 0,
+  return { ...m, plan, draft: {}, pain: {}, overrides: {}, memberSwap: {}, coachNote: undefined, missed: 0,
     atl: m.atl ? 0.25 * load + 0.75 * m.atl : load * 0.25, ctl: m.ctl ? 0.069 * load + 0.931 * m.ctl : load * 0.069,
     sessionCount: m.sessionCount + 1, sessions: [session, ...m.sessions] };
 }

@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { seed, type Member, type State } from "./model";
 
-const KEY = "swo-loop-v1";
+const KEY = "swo-loop-v2";
 interface Ctx { state: State; update: (id: string, fn: (m: Member) => Member) => void; reset: () => void }
 const StoreContext = createContext<Ctx | null>(null);
 

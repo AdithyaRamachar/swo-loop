@@ -32,5 +32,7 @@ Push to GitHub, then in Vercel choose **Add New → Project**, import the repo a
 Flags: estimated max +15% / +30%, reps +30% / +60%, load ratio above 1.5 or below 0.6, going past a call, pain, 2+ missed sessions.
 Flagged jumps, painful exercises and Reduce days do not change the baseline.
 
+Each exercise card shows the call with its reason, "Try" buttons on Push and Reduce, a zone after each logged set and a "Why?" sheet. The +2.5 kg option appears only when it stays within the 15% weight-jump limit.
+
 ## Limits
 No login, database or real HART connection. Thresholds are starting points, not clinically validated.

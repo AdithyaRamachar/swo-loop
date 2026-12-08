@@ -102,7 +102,7 @@ function ClientReview({ m }: { m: Member }) {
         </dl>
         {m.missed >= 2 && <Tag level="AMBER">Drop-off risk: {m.missed} sessions missed. Follow up.</Tag>}
         {Object.entries(m.pain).map(([id, t]) => <Tag key={id} level="RED">Pain now, {m.plan.find((e) => e.id === id)?.name}: {t || "no detail yet"}</Tag>)}
-        {Object.values(m.draft).some((d) => d.length) && <p className="muted">Session in progress: {Object.values(m.draft).flat().length} sets logged.</p>}
+        {Object.values(m.draft).some((d) => d.length) && <p className="muted">Session in progress: {Object.values(m.draft).flat().length} set(s) logged.</p>}
       </section>
       {pending.map((s) => (
         <section className="card" key={s.id}>
@@ -120,6 +120,7 @@ function ClientReview({ m }: { m: Member }) {
                   })}
                 </tbody>
               </table>
+              {e.choice && <p className="muted">{e.choice}</p>}
               {e.flags.map((f) => <Tag key={f.kind} level={f.level}>{f.text}</Tag>)}
               {e.pain && <p><b>Client says:</b> {e.pain}</p>}
             </div>
